@@ -1,0 +1,12 @@
+# Local backup artifacts (never commit these)
+*.bundle
+*.git/
+backup-manifest*.txt
+
+# Azure / tooling
+.azure/
+*.tmp
+
+# OS noise
+.DS_Store
+Thumbs.db

@@ -1,0 +1,61 @@
+# =============================================================================
+# Azure DevOps Repository Backup Pipeline
+# -----------------------------------------------------------------------------
+# Mirrors every Git repository in this project and uploads the bundles to a
+# secured Azure Storage container on a daily schedule.
+#
+# Before running, set the three variables in the `variables:` block below.
+# See README.md for full setup instructions.
+# =============================================================================
+
+# ----- Variables (EDIT THESE) -----
+variables:
+  # Name of the Azure Resource Manager service connection (key-less, Entra ID).
+  azureServiceConnection: 'sc-ado-backup'
+  # Target Azure Storage account name.
+  storageAccountName: 'stadobackup'
+  # Target blob container name.
+  containerName: 'repo-backups'
+
+# ----- Schedule (cron is UTC) -----
+schedules:
+  - cron: "0 2 * * *"          # every day at 02:00 UTC
+    displayName: Daily repo backup
+    branches:
+      include:
+        - main
+    always: true               # run even when there are no source changes
+
+# Do not trigger on every push/PR; this pipeline is schedule-driven.
+trigger: none
+pr: none
+
+pool:
+  vmImage: 'ubuntu-latest'
+
+steps:
+  # Make the OAuth token available so git can read the project's repositories.
+  - checkout: self
+    persistCredentials: true
+
+  # Run the backup: enumerate repos, create bundles, upload to Azure Storage.
+  - task: AzureCLI@2
+    displayName: 'Back up all repositories to Azure Storage'
+    inputs:
+      azureSubscription: '$(azureServiceConnection)'
+      scriptType: 'bash'
+      scriptLocation: 'scriptPath'
+      scriptPath: 'scripts/backup-repos.sh'
+    env:
+      # Exposed explicitly so the script can call the Azure DevOps REST API.
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+      STORAGE_ACCOUNT_NAME: $(storageAccountName)
+      CONTAINER_NAME: $(containerName)
+
+  # Optional: publish the bundle list as a build artifact for traceability.
+  - task: PublishPipelineArtifact@1
+    displayName: 'Publish backup manifest'
+    condition: always()
+    inputs:
+      targetPath: '$(Build.ArtifactStagingDirectory)'
+      artifact: 'backup-manifest'
